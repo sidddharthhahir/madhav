@@ -156,6 +156,14 @@ for s in verify_store test_validator test_pipeline test_api test_api_ui test_pre
 
 CI runs the same checks on every push and pull request — see [`.github/workflows/tests.yml`](.github/workflows/tests.yml).
 
+## Local API key
+
+```bash
+cp .env.example .env    # then fill in ANTHROPIC_API_KEY
+```
+
+The server and the scripts that call the model load `.env` from the repo root. A variable already set in your shell takes priority. `.env` is gitignored.
+
 ## Project Structure
 
 ```text

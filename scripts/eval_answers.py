@@ -75,7 +75,9 @@ def measure(result) -> dict:
 
 
 def run(n: int) -> list[dict]:
+    from gita.env import load_env
     from gita.pipeline import Pipeline
+    load_env()  # before Pipeline() can construct an Anthropic client
     p = Pipeline(use_dense=True)
     rows = []
     try:

@@ -14,8 +14,11 @@ usage.output_tokens.
 import argparse
 import sys
 
+from .. import env as _env
 from . import generate as G
 from . import prompt as P
+
+_env.load_env()  # before any --submit/--collect path can build an Anthropic client
 
 
 def _latest_batch(conn):

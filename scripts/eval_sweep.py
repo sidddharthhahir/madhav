@@ -31,8 +31,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from gita.env import load_env  # noqa: E402
 from gita.retrieval import corpus, dense  # noqa: E402
 from gita.retrieval.bm25 import reciprocal_rank_fusion, Hit  # noqa: E402
+
+load_env()  # before --cache or --rerank can build an Anthropic client
 
 EVAL_PATH = ROOT / "eval" / "questions.json"
 CACHE_PATH = ROOT / "eval" / "plans.cache.json"

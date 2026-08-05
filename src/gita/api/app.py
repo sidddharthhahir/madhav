@@ -20,7 +20,14 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from ..env import load_env
 from ..pipeline import Pipeline
+
+# Before anything below constructs an Anthropic client (the lifespan's
+# Pipeline(), below). Module-level, not inside lifespan(): uvicorn imports
+# this module once at startup, so this is the earliest point that runs, and
+# it must run before ANY code path in this file or its dependents does.
+load_env()
 
 WEB_ROOT = Path(__file__).resolve().parents[3] / "frontend" / "web"
 

@@ -17,7 +17,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from gita.env import load_env  # noqa: E402
 from gita.pipeline import Pipeline  # noqa: E402
+
+load_env()  # before Pipeline() can construct an Anthropic client
 
 
 def main(argv=None) -> int:
