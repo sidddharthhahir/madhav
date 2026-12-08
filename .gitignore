@@ -56,3 +56,4 @@ data/local.sqlite3-shm
 Thumbs.db
 .idea/
 .vscode/
+logs/
