@@ -46,7 +46,7 @@ def fetch_chapter(chapter: int, *, use_cache: bool = True) -> dict:
     path = CACHE / "chapter" / ("%d.json" % chapter)
     if use_cache and path.exists():
         return json.loads(path.read_text(encoding="utf-8"))
-    data = _get("%s/chapter/%d" % (BASE, chapter))
+    data = _get("%s/bhagavad-gita/%d/" % (BASE, chapter))
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     time.sleep(DELAY_SECONDS)
@@ -57,7 +57,7 @@ def fetch_verse(chapter: int, verse: int, *, use_cache: bool = True) -> dict:
     path = CACHE / "slok" / ("%d_%d.json" % (chapter, verse))
     if use_cache and path.exists():
         return json.loads(path.read_text(encoding="utf-8"))
-    data = _get("%s/slok/%d/%d" % (BASE, chapter, verse))
+    data = _get("%s/bhagavad-gita/%d/%d/" % (BASE, chapter, verse))
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     time.sleep(DELAY_SECONDS)
