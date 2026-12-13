@@ -67,8 +67,9 @@ async def lifespan(app: FastAPI):
     # Reranking is the opposite case and so defaults OFF: it is the only
     # retrieval step that spends money, and its benefit has not been measured
     # (see retrieval/rerank.py). MADHAV_RERANK=1 turns it on.
+    kw = {"model": MODEL_OVERRIDE} if MODEL_OVERRIDE else {}
     _state["pipeline"] = Pipeline(threaded=True, use_dense=True,
-                                  use_rerank=RERANK_ENABLED)
+                                  use_rerank=RERANK_ENABLED, **kw)
     yield
     pipeline = _state.pop("pipeline", None)
     if pipeline is not None:
@@ -151,6 +152,22 @@ if PUBLIC_DEMO and not ASK_TOKEN:
     )
 
 ASK_RATE_LIMIT = int(os.environ.get("MADHAV_ASK_PER_HOUR", "60"))
+
+# Free demo questions on the server's key. Off (0) by default: without it the
+# public demo is bring-your-own-key only, exactly as before. When set, a
+# visitor with no token and no key of their own may ask this many questions
+# per rolling 24h on the server key, and the whole demo stops spending after
+# MADHAV_DEMO_DAILY_CAP free answers in 24h across all visitors. Both are
+# spend guards layered under the Anthropic workspace's own monthly spend
+# limit, which is the real ceiling -- set that too.
+DEMO_FREE_PER_DAY = int(os.environ.get("MADHAV_DEMO_FREE_PER_DAY", "0"))
+DEMO_DAILY_CAP = int(os.environ.get("MADHAV_DEMO_DAILY_CAP", "40"))
+_demo_calls: dict[str, deque] = {}
+_demo_all: deque = deque()
+_demo_lock = threading.Lock()
+
+# Optional model override, e.g. a cheaper model for a public demo.
+MODEL_OVERRIDE = os.environ.get("MADHAV_MODEL", "").strip()
 _ask_calls: dict[str, deque] = {}
 _ask_lock = threading.Lock()
 
@@ -214,16 +231,52 @@ def _byok_client(request: Request):
     return anthropic.Anthropic(api_key=key)
 
 
-def _require_token(request: Request, *, byok: bool = False) -> None:
-    if not ASK_TOKEN or byok:
-        # MADHAV_TOKEN protects the server's own spend. A visitor who
-        # brought their own key has nothing of yours at risk, so there's
-        # nothing here for the token to protect.
-        return
+def _require_token(request: Request, *, byok: bool = False) -> str:
+    """Returns who pays: "byok", "owner", or "demo" (a capped free question)."""
+    if byok:
+        # A visitor who brought their own key has nothing of yours at risk,
+        # so there's nothing here for the token to protect.
+        return "byok"
+    if not ASK_TOKEN:
+        return "owner"
     sent = request.headers.get("x-madhav-token", "")
-    if not hmac.compare_digest(sent, ASK_TOKEN):
-        raise HTTPException(status_code=401,
-                            detail="missing or invalid X-Madhav-Token")
+    if sent and hmac.compare_digest(sent, ASK_TOKEN):
+        return "owner"
+    if PUBLIC_DEMO and DEMO_FREE_PER_DAY > 0 and not sent:
+        return "demo"
+    raise HTTPException(status_code=401,
+                        detail="missing or invalid X-Madhav-Token")
+
+
+def _demo_quota(request: Request) -> None:
+    """Spend one free demo question, or refuse with 429."""
+    who = request.client.host if request.client else "unknown"
+    now = time.monotonic()
+    day = 24 * 3600
+    with _demo_lock:
+        for addr in [a for a, d in _demo_calls.items()
+                     if a != who and (not d or now - d[-1] > day)]:
+            del _demo_calls[addr]
+        while _demo_all and now - _demo_all[0] > day:
+            _demo_all.popleft()
+        seen = _demo_calls.setdefault(who, deque())
+        while seen and now - seen[0] > day:
+            seen.popleft()
+        if len(_demo_all) >= DEMO_DAILY_CAP:
+            raise HTTPException(
+                status_code=429,
+                detail=("Today's free questions on this demo are used up. "
+                        "Try again tomorrow, or add your own Anthropic key."),
+                headers={"Retry-After": str(int(day - (now - _demo_all[0])) + 1)})
+        if len(seen) >= DEMO_FREE_PER_DAY:
+            raise HTTPException(
+                status_code=429,
+                detail=("You've used your %d free questions for today. "
+                        "Try again tomorrow, or add your own Anthropic key."
+                        % DEMO_FREE_PER_DAY),
+                headers={"Retry-After": str(int(day - (now - seen[0])) + 1)})
+        seen.append(now)
+        _demo_all.append(now)
 
 
 def _rate_limit_ask(request: Request) -> None:
@@ -257,7 +310,7 @@ def _rate_limit_ask(request: Request) -> None:
 @app.post("/ask", response_model=AskResponse)
 def ask(req: AskRequest, request: Request):
     user_client = _byok_client(request)
-    _require_token(request, byok=user_client is not None)
+    payer = _require_token(request, byok=user_client is not None)
     _rate_limit_ask(request)
     pipeline = get_pipeline()
 
@@ -271,6 +324,8 @@ def ask(req: AskRequest, request: Request):
     if hit is not None:
         hit["cached"] = True
         return hit
+    if payer == "demo":
+        _demo_quota(request)
 
     result = pipeline.ask(req.question, k=req.k, client=user_client)
     pipeline.store_answer(req.question, req.k or pipeline.max_verses, result)
@@ -297,9 +352,11 @@ def ask_stream(req: AskRequest, request: Request):
     the simple all-or-nothing contract.
     """
     user_client = _byok_client(request)
-    _require_token(request, byok=user_client is not None)
+    payer = _require_token(request, byok=user_client is not None)
     _rate_limit_ask(request)
     pipeline = get_pipeline()
+    if payer == "demo":
+        _demo_quota(request)
 
     def frames():
         try:

@@ -389,7 +389,7 @@ async function askStreaming(question) {
   if (res.status === 429) {
     const body = await res.json().catch(() => ({}));
     $("answer").innerHTML =
-      `<p style="color:var(--gw-text);font-size:16px;margin-bottom:8px">Hourly limit reached.</p>
+      `<p style="color:var(--gw-text);font-size:16px;margin-bottom:8px">Limit reached.</p>
        <p style="color:var(--gw-muted);font-size:14px">${escapeHtml(body.detail || "")}</p>`;
     return;
   }

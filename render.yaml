@@ -14,7 +14,9 @@ services:
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn --app-dir src gita.api.app:app --host 0.0.0.0 --port $PORT
+    # --proxy-headers: Render sits behind a proxy, so per-visitor limits need
+    # the real client IP from X-Forwarded-For, not the proxy's address.
+    startCommand: uvicorn --app-dir src gita.api.app:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
     envVars:
       - key: MADHAV_PUBLIC_DEMO
         value: "1"
@@ -22,11 +24,21 @@ services:
         value: "30"
       - key: MADHAV_ASK_PER_HOUR
         value: "20"
+      # Free questions on the server key, for visitors with no key of their
+      # own (portfolio demo). 3 per visitor per day, 40 per day in total.
+      # Set the Anthropic workspace's monthly spend limit as the hard ceiling.
+      - key: MADHAV_DEMO_FREE_PER_DAY
+        value: "3"
+      - key: MADHAV_DEMO_DAILY_CAP
+        value: "40"
+      # Cheaper model for the public demo; unset to use the default.
+      - key: MADHAV_MODEL
+        value: "claude-sonnet-5-5"
       # Secrets — Render prompts for these at first deploy rather than
       # storing a default.
-      # ANTHROPIC_API_KEY: leave blank. With no server key, /ask runs on
-      # bring-your-own-key (README "Public demo mode") — visitors pay for
-      # their own answers, this deployment never spends anything.
+      # ANTHROPIC_API_KEY: a key from a workspace with a monthly spend limit.
+      # Leave blank to run bring-your-own-key only (README "Public demo
+      # mode") — then this deployment never spends anything.
       - key: ANTHROPIC_API_KEY
         sync: false
       # MADHAV_TOKEN: set this to something only you know, regardless —
