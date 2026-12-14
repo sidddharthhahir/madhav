@@ -493,12 +493,18 @@ const FAILURE_COPY = {
   ],
   refused: ["The request was declined.", "Try rephrasing."],
   empty_question: ["No question provided.", ""],
+  demo_resting: [
+    "The live demo is resting for today.",
+    "It runs on a small daily budget, and today's is used up. You can still " +
+    "read every chapter and verse, press ⇧↩ to see which verses would answer " +
+    "your question (free), or add your own Anthropic key below.",
+  ],
 };
 
 function renderFailure(out) {
   $("answer").classList.remove("settled");
   const [head, body] = FAILURE_COPY[out.status] || [out.status, out.detail || ""];
-  const byok = out.status === "no_credentials" ? `
+  const byok = (out.status === "no_credentials" || out.status === "demo_resting") ? `
     <form id="byokForm" class="byok-form">
       <input id="byokInput" class="byok-input" type="password" autocomplete="off"
              spellcheck="false" placeholder="sk-ant-..."

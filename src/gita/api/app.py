@@ -248,6 +248,21 @@ def _require_token(request: Request, *, byok: bool = False) -> str:
                         detail="missing or invalid X-Madhav-Token")
 
 
+# What a visitor sees when a free demo question can't be paid for (credit
+# balance used up, workspace spend limit reached, provider down): a calm
+# message instead of a raw API error.
+_DEMO_RESTING = {"ok": False, "status": "demo_resting", "answer": "", "attempts": 0,
+                 "language": "en", "citations": [], "retrieved": [], "detail": ""}
+
+
+def _provider_error(exc: Exception) -> bool:
+    try:
+        import anthropic
+    except ImportError:
+        return False
+    return isinstance(exc, anthropic.APIError)
+
+
 def _demo_quota(request: Request) -> None:
     """Spend one free demo question, or refuse with 429."""
     who = request.client.host if request.client else "unknown"
@@ -327,7 +342,12 @@ def ask(req: AskRequest, request: Request):
     if payer == "demo":
         _demo_quota(request)
 
-    result = pipeline.ask(req.question, k=req.k, client=user_client)
+    try:
+        result = pipeline.ask(req.question, k=req.k, client=user_client)
+    except Exception as exc:                          # noqa: BLE001
+        if payer == "demo" and _provider_error(exc):
+            return _DEMO_RESTING | {"question": req.question}
+        raise
     pipeline.store_answer(req.question, req.k or pipeline.max_verses, result)
     # Recorded regardless of ok/failed -- the frontend's history row already
     # renders a status dot for both cases, so both were always meant to be
@@ -355,13 +375,24 @@ def ask_stream(req: AskRequest, request: Request):
     payer = _require_token(request, byok=user_client is not None)
     _rate_limit_ask(request)
     pipeline = get_pipeline()
-    if payer == "demo":
+    k = req.k or pipeline.max_verses
+    # Same answer cache as /ask: a repeat question is served instantly and
+    # costs nothing (and spends no free demo question).
+    hit = pipeline.cached_answer(req.question, k)
+    if hit is None and payer == "demo":
         _demo_quota(request)
 
     def frames():
+        if hit is not None:
+            hit["cached"] = True
+            hit.pop("plan", None)
+            yield "event: done\ndata: %s\n\n" % json.dumps(hit)
+            return
         try:
             for kind, payload in pipeline.ask_stream(req.question, k=req.k, client=user_client):
                 if kind in ("done", "failed"):
+                    if kind == "done":
+                        pipeline.store_answer(req.question, k, payload)
                     body = payload.to_dict()
                     body.pop("plan", None)
                 else:
@@ -370,8 +401,11 @@ def ask_stream(req: AskRequest, request: Request):
         except Exception as exc:                      # noqa: BLE001
             # The response has already begun, so a raised exception would just
             # truncate the stream with no explanation. Report it in-band.
-            yield "event: failed\ndata: %s\n\n" % json.dumps(
-                {"ok": False, "status": "error", "detail": str(exc)})
+            if payer == "demo" and _provider_error(exc):
+                body = _DEMO_RESTING | {"question": req.question}
+            else:
+                body = {"ok": False, "status": "error", "detail": str(exc)}
+            yield "event: failed\ndata: %s\n\n" % json.dumps(body)
 
     return StreamingResponse(
         frames(),
