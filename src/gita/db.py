@@ -6,10 +6,13 @@ burden, and the whole store can be committed alongside the code.
 """
 
 import json
+import os
 import sqlite3
 from pathlib import Path
 
-DEFAULT_DB = Path(__file__).resolve().parents[2] / "data" / "gita.sqlite3"
+# MADHAV_DB / MADHAV_LOCAL_DB let a host with a read-only filesystem (Vercel)
+# point both at writable copies; see app.py at the repo root.
+DEFAULT_DB = Path(os.environ.get("MADHAV_DB") or Path(__file__).resolve().parents[2] / "data" / "gita.sqlite3")
 
 SCHEMA = """
 PRAGMA journal_mode = WAL;
@@ -121,7 +124,7 @@ CREATE TABLE IF NOT EXISTS ingest_runs (
 """
 
 
-DEFAULT_LOCAL_DB = Path(__file__).resolve().parents[2] / "data" / "local.sqlite3"
+DEFAULT_LOCAL_DB = Path(os.environ.get("MADHAV_LOCAL_DB") or Path(__file__).resolve().parents[2] / "data" / "local.sqlite3")
 
 # Personal, per-machine state: what was asked and what was kept. Never
 # committed (see .gitignore) and never redistributed. saved_verses carries no

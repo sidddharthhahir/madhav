@@ -67,20 +67,45 @@ async def lifespan(app: FastAPI):
     # Reranking is the opposite case and so defaults OFF: it is the only
     # retrieval step that spends money, and its benefit has not been measured
     # (see retrieval/rerank.py). MADHAV_RERANK=1 turns it on.
-    kw = {"model": MODEL_OVERRIDE} if MODEL_OVERRIDE else {}
-    _state["pipeline"] = Pipeline(threaded=True, use_dense=True,
-                                  use_rerank=RERANK_ENABLED, **kw)
+    _state["pipeline"] = _build_pipeline()
     yield
     pipeline = _state.pop("pipeline", None)
     if pipeline is not None:
         pipeline.close()
 
 
+_pipeline_lock = threading.Lock()
+
+
+def _build_pipeline() -> Pipeline:
+    kw = {"model": MODEL_OVERRIDE} if MODEL_OVERRIDE else {}
+    return Pipeline(threaded=True, use_dense=True, use_rerank=RERANK_ENABLED, **kw)
+
+
 def get_pipeline() -> Pipeline:
+    # Normally built in lifespan(). Serverless hosts (Vercel) may not run
+    # lifespan events, so build it on first use there instead.
     pipeline = _state.get("pipeline")
     if pipeline is None:
-        raise HTTPException(status_code=503, detail="pipeline not initialised")
+        with _pipeline_lock:
+            pipeline = _state.get("pipeline")
+            if pipeline is None:
+                pipeline = _state["pipeline"] = _build_pipeline()
     return pipeline
+
+
+def _client_ip(request: Request) -> str:
+    """The visitor's address. Behind Vercel's proxy, request.client is the
+    proxy, so take the first X-Forwarded-For hop there (Render is handled by
+    uvicorn --proxy-headers instead)."""
+    if os.environ.get("VERCEL"):
+        fwd = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        if fwd:
+            return fwd
+        real = request.headers.get("x-real-ip", "").strip()
+        if real:
+            return real
+    return request.client.host if request.client else "unknown"
 
 
 app = FastAPI(
@@ -183,7 +208,7 @@ def _rate_limit_free(request: Request) -> None:
     """
     if not PUBLIC_DEMO or FREE_RATE_LIMIT <= 0:
         return
-    who = request.client.host if request.client else "unknown"
+    who = _client_ip(request)
     now = time.monotonic()
     with _free_lock:
         for addr in [a for a, d in _free_calls.items()
@@ -265,7 +290,7 @@ def _provider_error(exc: Exception) -> bool:
 
 def _demo_quota(request: Request) -> None:
     """Spend one free demo question, or refuse with 429."""
-    who = request.client.host if request.client else "unknown"
+    who = _client_ip(request)
     now = time.monotonic()
     day = 24 * 3600
     with _demo_lock:
@@ -297,7 +322,7 @@ def _demo_quota(request: Request) -> None:
 def _rate_limit_ask(request: Request) -> None:
     if ASK_RATE_LIMIT <= 0:            # 0 disables the guard entirely
         return
-    who = request.client.host if request.client else "unknown"
+    who = _client_ip(request)
     now = time.monotonic()
     with _ask_lock:
         # Drop clients whose window has fully expired. Without this the dict

@@ -1,0 +1,8 @@
+# Not needed to serve the demo; keeps the function bundle small.
+eval/
+scripts/
+render.yaml
+*.md
+!README.md
+data/local.sqlite3
+.github/
