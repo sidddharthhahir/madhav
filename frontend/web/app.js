@@ -1749,3 +1749,87 @@ function applyInitialLayout() {
   pre.done();
   $("q").focus();
 })();
+
+// ---------------------------------------------------------------- welcome
+// A one-time welcome card for visitors of the public demo (anywhere but
+// localhost): what this is, what to try, and what's limited. "?" in the top
+// bar reopens it. Shown once per browser.
+(function welcome() {
+  const local = ["localhost", "127.0.0.1", "0.0.0.0", ""].includes(location.hostname);
+  if (local) return;
+  const PORTFOLIO = "https://claude.ai/artifact/X82yznqKVPJRT4dsMwK7ae";
+  const EXAMPLES = [
+    "Why do I get so angry at people I love?",
+    "I'm scared of failing. How do I start anyway?",
+    "How do I stop comparing myself to others?",
+  ];
+  const css = document.createElement("style");
+  css.textContent = `
+    .wc-back{position:fixed;inset:0;z-index:400;display:grid;place-items:center;padding:20px;
+      background:rgba(5,6,12,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+    .wc{width:min(520px,100%);background:var(--gw-card);border:1px solid rgba(224,180,87,.35);
+      border-radius:16px;padding:26px 26px 22px;box-shadow:0 30px 80px rgba(0,0,0,.55);color:var(--gw-text)}
+    .wc h2{margin:0 0 8px;font-size:22px;font-weight:600}
+    .wc p{margin:0 0 14px;color:var(--gw-muted);font-size:14.5px;line-height:1.55}
+    .wc .wc-k{display:block;margin:0 0 8px;font:600 11px ui-monospace,Menlo,monospace;letter-spacing:.12em;
+      text-transform:uppercase;color:var(--gw-accent)}
+    .wc .wc-ex{display:flex;flex-direction:column;gap:8px;margin:0 0 16px}
+    .wc .wc-ex button{text-align:left;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.12);
+      background:rgba(255,255,255,.04);color:var(--gw-text);font:inherit;font-size:14px;cursor:pointer}
+    .wc .wc-ex button:hover{border-color:var(--gw-accent)}
+    .wc .wc-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+    .wc .wc-row a{color:var(--gw-muted);font-size:13px}
+    .wc .wc-go{padding:10px 18px;border-radius:999px;border:0;background:var(--gw-accent);color:#14110a;
+      font:600 14px inherit;cursor:pointer}
+    .wc .wc-note{font-size:12.5px;color:var(--gw-text-4, #8a8fa3);margin:0 0 16px}
+    .wc-help{font:600 14px ui-monospace,Menlo,monospace}`;
+  document.head.appendChild(css);
+
+  function open() {
+    const back = document.createElement("div");
+    back.className = "wc-back";
+    back.innerHTML = `
+      <div class="wc" role="dialog" aria-modal="true" aria-labelledby="wcT">
+        <span class="wc-k">Live demo</span>
+        <h2 id="wcT">Life questions, answered from the Gita</h2>
+        <p>Ask about your own life in your own words. Madhav answers in plain modern
+           language and quotes the real Bhagavad Gita verses behind it. Every quoted
+           verse is checked, so none are made up.</p>
+        <span class="wc-k">Try one</span>
+        <div class="wc-ex">${EXAMPLES.map((q) => `<button type="button">${escapeHtml(q)}</button>`).join("")}</div>
+        <p class="wc-note">This demo has a few free questions a day. Reading chapters and
+           verses (book icon, top right) is always free.</p>
+        <div class="wc-row">
+          <a href="${PORTFOLIO}">← Back to Sid's portfolio</a>
+          <button type="button" class="wc-go">Start</button>
+        </div>
+      </div>`;
+    const close = () => { back.remove(); try { localStorage.setItem("madhav_welcome", "1"); } catch (e) {} };
+    back.addEventListener("click", (e) => { if (e.target === back) close(); });
+    back.querySelector(".wc-go").addEventListener("click", () => { close(); $("q").focus(); });
+    back.querySelectorAll(".wc-ex button").forEach((b) => b.addEventListener("click", () => {
+      close();
+      $("q").value = b.textContent;
+      ask({ retrieveOnly: false });
+    }));
+    document.addEventListener("keydown", function esc(e) {
+      if (e.key === "Escape") { close(); document.removeEventListener("keydown", esc); }
+    });
+    document.body.appendChild(back);
+    back.querySelector(".wc-go").focus();
+  }
+
+  const help = document.createElement("button");
+  help.className = "btn iconbtn-t wc-help";
+  help.type = "button";
+  help.textContent = "?";
+  help.setAttribute("aria-label", "What is this demo?");
+  help.title = "What is this demo?";
+  help.addEventListener("click", open);
+  const read = $("btnRead");
+  if (read) read.parentNode.insertBefore(help, read);
+
+  let seen = false;
+  try { seen = localStorage.getItem("madhav_welcome") === "1"; } catch (e) {}
+  if (!seen) setTimeout(open, 900);
+})();
