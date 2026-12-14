@@ -73,8 +73,11 @@ async function api(path, opts) {
 // ---------------------------------------------------------------- sidebar
 
 async function loadSidebar() {
+  // History and saved verses are switched off on the public demo (the server
+  // answers 404 there), so a failure of either must not stop the page loading.
+  const orEmpty = (p) => api(p).catch(() => []);
   const [chapters, history, saved] = await Promise.all([
-    api("/chapters"), api("/history?limit=12"), api("/saved"),
+    api("/chapters"), orEmpty("/history?limit=12"), orEmpty("/saved"),
   ]);
 
   state.savedIds = new Set(saved.map((s) => s.verse_id));
@@ -1730,7 +1733,12 @@ function applyInitialLayout() {
   startCosmos();
   applyInitialLayout();
   pre.step(35);
-  await Promise.all([loadHealth(), loadSidebar()]);
+  try {
+    await Promise.all([loadHealth(), loadSidebar()]);
+  } catch (e) {
+    // Never leave a visitor stuck on the loading screen: open the app anyway.
+    console.error("boot:", e);
+  }
   pre.step(92);
   pre.done();
   $("q").focus();
