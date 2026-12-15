@@ -1757,7 +1757,7 @@ function applyInitialLayout() {
 (function welcome() {
   const local = ["localhost", "127.0.0.1", "0.0.0.0", ""].includes(location.hostname);
   if (local) return;
-  const PORTFOLIO = "https://claude.ai/artifact/X82yznqKVPJRT4dsMwK7ae";
+  const PORTFOLIO = "https://siddharthahir.dev/";
   const EXAMPLES = [
     "Why do I get so angry at people I love?",
     "I'm scared of failing. How do I start anyway?",
