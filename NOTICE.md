@@ -1,5 +1,7 @@
 # Sources and rights
 
+**Scope of the code license.** The MIT license in [`LICENSE`](LICENSE) covers the code in this repository only. The Bhagavad Gita corpus in `data/gita.sqlite3` (translations, transliterations and commentary) is third-party text with its own per-source rights basis, set out below. The MIT grant does not extend to that text.
+
 This documents where the text in `data/gita.sqlite3` comes from and why each
 part is considered usable. The machine-readable policy lives in
 [`src/gita/sources.py`](src/gita/sources.py) and is enforced at ingest; this

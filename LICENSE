@@ -1,8 +1,3 @@
-This license covers the code in this repository only. The Bhagavad Gita
-corpus in data/gita.sqlite3 -- translations, transliterations, and
-commentary -- is third-party text with its own per-source rights basis; see
-NOTICE.md. This MIT grant does not extend to that text.
-
 MIT License
 
 Copyright (c) 2026 Siddharth Ahir
